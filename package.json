@@ -1,0 +1,43 @@
+{
+  "name": "dsh-desk-pet",
+  "version": "1.1.0",
+  "description": "DSH 桌面宠物插件 — 金色暗影 Yami（To Love-Ru）皮肤版。非营利，仅供学习交流。",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dsh",
+    "assets",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "desk-pet",
+    "yami",
+    "to-love-ru",
+    "plugin",
+    "bundle"
+  ],
+  "author": "Zhengjh",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./dsh/index.js",
+    "./dsh": "./dsh/index.js",
+    "./package.json": "./package.json",
+    "./client": "./dsh/client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# dependencies
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# backups (do not ship old sprite editions)
+_backup_*/
+
+# temp
+*.tmp
