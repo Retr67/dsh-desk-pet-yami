@@ -10,106 +10,96 @@
 // It is fully dependency-free (node builtins only); the sprites travel with
 // the package under assets/sprites/ and are read relative to import.meta.url.
 
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { fromPanel } from './panel.js'
 
 export const name = 'dsh-desk-pet'
 export const inject = []
 
 const SPRITE_NAMES = ['rest', 'work', 'think', 'wait', 'error', 'done', 'drag', 'greet', 'sitting', 'stand']
 
-function spriteBytes(spriteName) {
-  return readFileSync(new URL(`../assets/sprites/${spriteName}.png`, import.meta.url))
-}
-
 export function apply(ctx, config = {}) {
-  let running = false
-  let streaming = false
-  let toolRunning = false
-  let approvalCount = 0
-  let errorUntil = 0
-  let doneUntil = 0
-
-  // Priority: error > wait > think > work > done > rest.
+  // Weak membership avoids keeping session data alive. No session IDs, tool
+  // arguments or content ever leave the host.
+  const active = new WeakSet()
+  const fallback = {}
+  let running = 0, streams = 0, tools = 0, approvals = 0
+  let errorUntil = 0, doneUntil = 0
   const currentStatus = () => {
-    const t = Date.now()
-    if (t < errorUntil) return 'error'
-    if (approvalCount > 0) return 'wait'
-    if (streaming) return 'think'
-    if (toolRunning || running) return 'work'
-    if (t < doneUntil) return 'done'
-    return 'rest'
+    const now = Date.now()
+    if (approvals) return 'wait'
+    if (now < errorUntil) return 'error'
+    if (tools) return 'work'
+    if (streams) return 'think'
+    if (running) return 'work'
+    return now < doneUntil ? 'done' : 'rest'
   }
 
-  ctx.on('agent/status', (payload) => {
-    const status = payload && payload.status
-    if (status === 'running') {
-      running = true
-    } else if (status === 'idle') {
-      const wasActive = running || streaming || toolRunning || approvalCount > 0
-      running = false
-      streaming = false
-      toolRunning = false
-      approvalCount = 0
-      if (wasActive) doneUntil = Date.now() + 2500
+  ctx.on('agent/status', ({ agent, status } = {}) => {
+    const key = agent && typeof agent === 'object' ? agent : fallback
+    if (status === 'running' && !active.has(key)) {
+      active.add(key)
+      running++
+    } else if (status === 'idle' && active.delete(key)) {
+      if (!--running) doneUntil = Date.now() + 2500
     }
   })
-
-  ctx.on('agent/error', () => {
-    errorUntil = Date.now() + 3000
+  ctx.on('agent/error', () => { errorUntil = Date.now() + 3000 })
+  ctx.on('llm/stream', (_options, next) => {
+    const source = next()
+    return (async function* () {
+      streams++
+      try { yield* source } finally { streams-- }
+    })()
+  })
+  ctx.on('tools/execute', async (_exec, next) => {
+    tools++
+    try { return await next() } finally { tools-- }
+  })
+  ctx.on('approval/request', async (_req, next) => {
+    approvals++
+    try { return await next() } finally { approvals-- }
   })
 
-  // A streaming model call means the agent is "thinking".
-  ctx.on('llm/stream', (options, next) => {
-    streaming = true
-    return next()
-  })
-
-  // A tool dispatch means the agent is "working"; the model stream that
-  // produced the tool call has ended by the time it executes.
-  ctx.on('tools/execute', (exec, next) => {
-    streaming = false
-    toolRunning = true
-    const result = next()
-    return Promise.resolve(result).then(
-      (value) => { toolRunning = false; return value },
-      (error) => { toolRunning = false; throw error },
-    )
-  })
-
-  // A pending approval means the agent is "waiting" on the user.
-  ctx.on('approval/request', (req, next) => {
-    approvalCount = approvalCount + 1
-    const result = next()
-    return Promise.resolve(result).then(
-      (value) => { approvalCount = Math.max(0, approvalCount - 1); return value },
-      (error) => { approvalCount = Math.max(0, approvalCount - 1); throw error },
-    )
-  })
-
-  // The routes only make sense under the web profile, so they ride a scoped
-  // inject: the closure runs when webServer appears and never waits on it in
-  // a headless profile.
+  // At most one in-flight disk read per sprite. Browser caching handles reuse.
+  const loading = new Map()
+  function spriteBytes(sprite) {
+    if (!loading.has(sprite)) {
+      const path = new URL(`../assets/sprites/${sprite}.png`, import.meta.url)
+      loading.set(sprite, readFile(path).finally(() => loading.delete(sprite)))
+    }
+    return loading.get(sprite)
+  }
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], (scope) => {
-      scope.webServer.register({
+      // The web server outlives this plugin. Release each route on a hot disable.
+      const register = route => {
+        const dispose = scope.webServer.register(route)
+        if (typeof dispose === 'function') scope.effect(() => dispose)
+      }
+      register({
         kind: 'prefix',
         path: '/desk-pet/sprites',
-        handler: (req, res) => {
-          const url = String(req.url || '').split('?')[0]
-          const name = url
-            .slice('/desk-pet/sprites'.length)
-            .replace(/^\//, '')
-            .split('/')[0]
-            .replace(/\.png$/, '')
-          if (SPRITE_NAMES.indexOf(name) === -1) {
+        handler: async (req, res) => {
+          if (!['GET', 'HEAD'].includes(req.method)) {
+            res.writeHead(405, { Allow: 'GET, HEAD' })
+            return res.end()
+          }
+          const match = /^\/desk-pet\/sprites\/([a-z]+)(?:\.png)?$/.exec(String(req.url || '').split('?')[0])
+          const sprite = match?.[1]
+          if (!SPRITE_NAMES.includes(sprite)) {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
             res.end('unknown sprite')
             return
           }
           try {
-            const bytes = spriteBytes(name)
-            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' })
-            res.end(bytes)
+            const bytes = await spriteBytes(sprite)
+            res.writeHead(200, {
+              'Content-Type': 'image/png', 'Content-Length': bytes.length,
+              'Cache-Control': 'private, max-age=3600',
+              'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff',
+            })
+            res.end(req.method === 'HEAD' ? undefined : bytes)
           } catch {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
             res.end('sprite not found')
@@ -117,10 +107,18 @@ export function apply(ctx, config = {}) {
         },
       })
 
-      scope.webServer.register({
+      register({
         kind: 'exact',
         path: '/desk-pet/status',
         handler: (req, res) => {
+          if (req.method !== 'GET') {
+            res.writeHead(405, { Allow: 'GET' })
+            return res.end()
+          }
+          if (!fromPanel(req, name, config.allowedOrigin)) {
+            res.writeHead(403, { 'Cache-Control': 'no-store' })
+            return res.end()
+          }
           res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',

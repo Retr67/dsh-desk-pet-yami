@@ -11,3 +11,4 @@ _backup_*/
 
 # temp
 *.tmp
+.dsh-packages/

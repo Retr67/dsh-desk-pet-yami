@@ -7,6 +7,14 @@ DeepSeek Harness（DSH）Web 界面右下角的桌面宠物——**金色暗影 
 > - 角色「金色暗影 Yami」及其形象版权归《To Love-Ru》原作者（矢吹健太朗 / 长谷见沙贵）及出版社（集英社）所有；
 > - 如涉及侵权，或原作者 / 版权方要求删除，请[提 issue](https://github.com/Retr67/dsh-desk-pet-yami/issues) 或邮件联系，我们会在收到通知后 **立即下架相关内容**。
 
+## 快捷操作
+
+- 单击、轻触或右键打开设置。按 Esc 关闭。键盘聚焦桌宠后可用方向键微调位置。
+- 选小、标准或大三档。拖动后自动记住相对位置，窗口缩小时会把桌宠留在可见范围内。
+- 遮住输入框时选择「只显示状态条」。点击状态条即可重新展开。打开「空闲 30 秒自动收起」后，任务开始时会自行展开。手动收起优先。
+- 选择「回到右下角」恢复初始位置。偏好只保存在当前浏览器的 `dsh.desk-pet.yami.v1` 中。禁用本地存储也能使用本页设置。
+- 页面切到后台会暂停查询。连接中断会降低查询频率，恢复后自动更新。插件仅读取当前汇总状态，无需通知、屏幕或文件访问权限。
+
 ## ✨ 状态与触发（10 个状态）
 
 | 状态 | 触发时机 |
@@ -22,17 +30,17 @@ DeepSeek Harness（DSH）Web 界面右下角的桌面宠物——**金色暗影 
 | 🐣 `greet` 你好呀 | 插件刚加载（约 2.6 秒） |
 | ✋ `drag` 拖动中 | 你用鼠标拖动它 |
 
-> 空闲坐下 / 站起的时长可在 `dsh/client.js` 顶部的 `SIT_AFTER_MS`（默认 8000ms）与 `WAKE_MS`（默认 700ms）调整。
 
-## 📦 安装
+## 安装与卸载
 
-这是一个 dsh bundle 插件，通过 vendor 链接安装到 web profile：
+使用已有的 DSH、Node.js 与 npm。在此目录运行 `node manage.mjs install web`。Windows 也可运行 `.\install.ps1`，macOS 或 Linux 可运行 `sh install.sh`。默认在本地打包，安装后重启目标 DSH，再刷新网页。请保留 `.dsh-packages`，DSH 可能继续引用其中的文件。
 
-```pwsh
-npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/Retr67/dsh-desk-pet-yami.git
-```
+用 `node manage.mjs upgrade web` 升级，用 `node manage.mjs remove web` 卸载。将 `web` 换为你的配置名。若未自动找到 DSH，请通过 `DSH_CLI` 指向本机已安装的命令行入口 `bin.js`。操作前备份目标配置与原安装包。回退可重新安装可信旧包，再按需恢复设置。
 
-安装后**重启 dsh web**，刷新页面，右下角即可看到桌宠。
+
+## 访问范围
+
+默认从本机的 `localhost`、`127.0.0.1` 或 `[::1]` 访问。升级后请刷新网页，让面板带上新版请求标记。反向代理部署可在本插件条目的 `config.allowedOrigin` 中明确指定唯一 HTTPS 来源，如 `https://dsh.example.invalid`，不带路径或末尾斜杠。代理须保留正确的 Host，并自行负责登录验证。来源校验不能代替 DSH 的身份验证。
 
 ## 🧩 结构与实现
 
@@ -48,9 +56,11 @@ dsh-desk-pet/
 └── README.md
 ```
 
-- Host 侧监听 `agent/status`、`agent/error`、`llm/stream`、`tools/execute`、`approval/request`，按优先级合成状态（error > wait > think > work > done > rest）。
-- 状态通过 `/desk-pet/status`（JSON）暴露，素材通过 `/desk-pet/sprites/*.png` 直出（`Content-Type: image/png`，`no-cache`）。
+- Host 侧监听 `agent/status`、`agent/error`、`llm/stream`、`tools/execute`、`approval/request`，按优先级合成状态（wait > error > work（工具）> think > work（任务） > done > rest）。
+- 状态通过 `/desk-pet/status`（JSON）暴露，素材通过 `/desk-pet/sprites/*.png` 直出（`Content-Type: image/png`，浏览器私有缓存 1 小时）。
 - 浏览器侧为原生 DOM + `fetch`，零依赖、无构建步骤。
+
+运行 `npm test` 可检查十张素材、并行任务、审批与异常恢复。
 
 ## 🙏 致谢与原作者溯源
 
@@ -61,6 +71,8 @@ dsh-desk-pet/
 - **原始素材**：插件原始素材取自 **`dh-img` 桌宠素材包**；本仓库中的 10 张精灵图，其**透明抠图与清理**由本仓库维护者（Retr67）手工完成。
 
 > 📌 如果 `Zzzzjjhh/dsh-desk-pet` 或 `dh-img` 素材包的原作者看到本仓库，或你知道更上游的原作者，欢迎[提 issue](https://github.com/Retr67/dsh-desk-pet-yami/issues) 告知，我们会补充正式署名并致谢。
+
+**素材隐私说明**　保留原有精灵图、来源署名与 AI 生成标识。图片元数据中可能关联用户的编号已脱敏，图像像素保持不变。
 
 ## 📄 许可
 

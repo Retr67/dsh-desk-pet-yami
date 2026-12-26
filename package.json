@@ -1,6 +1,6 @@
 {
   "name": "dsh-desk-pet",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "DSH 桌面宠物插件 — 金色暗影 Yami（To Love-Ru）皮肤版。非营利，仅供学习交流。",
   "type": "module",
   "license": "MIT",
@@ -39,5 +39,8 @@
       "platform": "web",
       "immediately": true
     }
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   }
 }
